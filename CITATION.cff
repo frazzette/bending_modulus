@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below."
+title: "Bending modulus derivation for Butler Lab"
+type: software
+authors:
+  - family-names: Frazzette
+    given-names: Nicholas
+    orcid: "https://orcid.org/YOUR-ORCID-ID"
+    affiliation: "Pennsylvania State University"
+version: "1.0.0"
+date-released: "2026-12-09"
+license: MIT
+repository-code: "https://github.com/frazzette/bending_modulus/"
+references:
+  - type: thesis
+    title: "COMPARING NOVEL TECHNIQUES FOR MEASURING THE BENDING MODULUS OF LIPID BILAYER MEMBRANES IN ERYTHROCYTES"
+    authors:
+      - family-names: Frazzette
+        given-names: Nicholas
+    year: 2016
+    url: "https://etda.libraries.psu.edu/catalog/29068"
