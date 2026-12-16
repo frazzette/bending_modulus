@@ -1,0 +1,123 @@
+function [] = PSDFitter()
+%PSDFitter accepts any number of cell membrane flickering data from the 
+%optical trap and determines the bending modulus, surface tension, mean
+%viscosity, and elastic coupling to spectrin
+%   PSDFitter converts raw membrane flickering data from a QPD optical trap
+%   set up into a power spectral density function using a Fourier
+%   transform. Then, it fits that power spectral density function against a
+%   known function derived from Betz and Sykes (2012) by adjusting four
+%   constants iteratively. Those four constants have the physical meaning
+%   of the membrane bending modulus, surface tension, mean viscosity of
+%   cytosol and extracellular fluid, and elastic coupling between the
+%   membrane and spectrin network. Fitting is accomplished via a Nelder
+%   Mead simplex algorithm to minimize a difference of squares between data
+%   and a theoretical function.
+ 
+tic
+%% Data Processing and Function Development
+kB=1.3806488e-23;   %Boltzmann constant [J/K]
+ 
+disp('All values must be reported in base SI units. Enter only the numerical value.');
+r=4e-6;     %input('Input the cell radius\n');           %for most RBCs 4e-6 m
+tem=300;    %input('Input the ambient temperature\n');   %estimated 295.15 K (i.e. room temperature)
+Fs=10000;   %input('Input the sampling frequency\n');     %usually set to 10000 Hz
+ConvFactor=input('Input the length to QPD units conversion factor (i.e. [L]/[QPD])\n'); %taken from calibration curve
+k=input('Input the number of samples\n');
+BN=input('Input a bin number\n');                                                       %enter a number of bins for filtering the data via log binning
+fit_array=input('Input the fit array, in the form [sigma kappa eta] where "1" fits that variable\n');
+%fit_array defines which parameters the program will try to fit; for
+%example, [1 1 0] will fit sigma and kappa, but consistently pass the
+%initial guess for eta
+ 
+for i=1:k                           %importing an arbitrary ("k") number of data files as a matrix of k rows
+    filename=sprintf('%d.txt',i);   %note: the files must start with "1", ascend in order, and be text files
+    RF(i,:)=load(filename)';        %RF is raw membrane flickering data (in QPD units)
+end
+clear i             %clear loop count
+fdl=RF.*ConvFactor; %convert the QPD fluctuations to length fluctuations where FDL is the flickering data converted to length
+ 
+freq_nocut=linspace(0,Fs,length(fdl(1,:)));                     %generate a frequency array corresponding to the flickering data
+freq_cut=freq_nocut(1:2000);                                    %cut the array to avoid outliers and oversampling [Nyquist cut>(find(freq_nocut > (Fs/2),1,'first')-1)]
+spacing=round(logspace(log10(1),log10(length(freq_cut)+1),BN)); %generate an array of bin edges for log binning
+[~,binidx]=histc(1:length(freq_cut),spacing);                   %generate an array of indices to a certain bin for each frequency point
+fbinned=accumarray(binidx.',freq_cut',[],@mean)';               %collect and average all values of frequency within a bin
+ 
+for i=1:k           %repeat the following process for each data file collected
+    FDL(i,:)=fft(fdl(i,:));                                                 %convert FDL to frequency domain using a fast Fourier Transform
+    PSD_nocut(i,:)=((FDL(i,:).*conj(FDL(i,:)))./(Fs.*length(fdl(i,:))));    %compute the Power Spectrum Density (from Betz and Sykes 2012);
+    PSD(i,:)=PSD_nocut(i,1:2000);                                           %cut the PSD to match the frequency array
+    pbinned(i,:)=accumarray(binidx.',PSD(i,:)',[],@mean);                   %collect and average all values of PSD according to previous log binning
+end
+ 
+xdata=fbinned;  %rename variable for use in provided code
+for j=1:BN-1    %average all PSD files into one curve, rename for use in provided code
+    ydata(j)=mean(pbinned(:,j));
+end
+ 
+lambda=1024e-9;         %laser wavelength in nanometers
+NA=1.45;                %numerical aperature of objective
+delX=(0.61*lambda)/NA;  %compute the spatial resolution delX of the laser (i.e. how fine a distance the laser can resolve)
+ 
+lmin=2;                   %define the lower summation limit (from Betz and Sykes 2012);
+lmax=ceil(2*pi*r/delX);   %compute the upper summation limit
+ 
+%estimated guesses for kappa, sigma, eta, and gamma (taken from Betz and Sykes 2012)
+kappa=2.8e-19;             % J
+s=6.5e-7;                  % N/m
+eta=1.7e-3;                % Pa*s
+nu=0.06e-8;                % J/m^4
+ 
+%% Fit Theoretical Curve to Collected Data
+start_point = [1e-8 1e-19 1e-2 lmax];   %define an initial guess
+model = @modelfun;                      %define a simple function handle for use in Nelder-Mead function
+optnew=optimset('fminsearch');          %define Nelder-Mead fitting parameters
+optnew.TolX=1e-300;                     %maximum difference between data and fit
+optnew.MaxFunEvals=2e9;                 %maximum number of fitting iterations
+[estimates,~,flag] = fminsearch(model, start_point,optnew);              %perform fit
+ 
+if fit_array(1)==1          %change variables according to fit array (see above)
+    sigma = estimates(1);
+else
+    sigma=s;
+end
+ 
+if fit_array(2)==1
+    kappa = estimates(2);
+else
+    kappa=kappa;
+end
+ 
+if fit_array(3)==1
+    eta = estimates(3);
+else
+    eta=eta;
+end
+ 
+estimates   %export the post-fit values
+flag        %export the condition for closing the fitting routine
+ 
+[~,FittedCurve] = modelfun(estimates);  %generate a theoretical PSD graph based on the post-fit values
+        xd=xdata(1:length(FittedCurve));%cut the frequency array to match the PSD array
+        xd(find(FittedCurve==0))=[];    %remove all zero values
+        FittedCurve(find(FittedCurve==0))=[];   %remove all zero values
+loglog(xdata,ydata,xd,FittedCurve)      %plot the data and theoretical curve
+ 
+%% Define the Fitting Function  
+function [sse, FittedCurve] = modelfun(params)
+    if fit_array(1)==1  %change variables according to fit array (see above)
+        s = params(1)
+    else
+        s=s;
+    end
+ 
+    if fit_array(2)==1
+        k = params(2)
+    else
+        k=kappa;
+    end
+ 
+    if fit_array(3)==1
+        eta = params(3)
+    else
+        eta=eta;
+    end

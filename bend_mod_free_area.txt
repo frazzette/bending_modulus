@@ -1,0 +1,75 @@
+%Calculate the bending modulus of a lipid bilayer membrane stained with DiI
+%C16 using instantaneous free area per lipid and area fluctuations, based
+%on a minimum photon/microtime count necessary to achieve an accurate
+%lifetime and accurate instantaneous free area per lipid. See Muddana,
+%Huang, et al in Nat Meth B (2015) and Timing Stability of TCSPC
+%Experiments from Becker&Hickl.
+ 
+%Written by Nick Frazzette
+ 
+clear
+clc
+tic
+%% Query Bin Count from SPCM, First Moment of IRF, and Desired Accuracy
+bin_count=questdlg({'What was the number of bins used to collect data?','(Click the button using the mouse)'},...  %Query the bin count
+                   'Histogram Binning',...                                  %Title dialog box
+                   '256','4096','4096');                                    %Provide options
+    switch bin_count                                                        %Select conversion factor based on binning
+        case '256'
+            conv_fact_mic=0.048857293;
+        case '4096'
+            conv_fact_mic=0.003053581;
+    end
+m1_IRF=input('Enter offset value of IRF in ns.   ');   %Request user input for the IRF mean
+stdev_IRF=input('Enter standard deviation value of IRF in ns.   ');    %Request user input for the IRF standard deviation
+temp=input('Enter the measurement temperature in Celsius.    ');
+ 
+%% Search for Bending Modulus ASCII files
+filebasename='';                            %Label initial letters for base file
+namesearch=strcat(filebasename,'*.asc');    %Search for ASCII files begining with base name
+files=dir(namesearch);                      %Create a directory of files
+numfiles=length(files);                     %List number of files being process
+ 
+%% Process Microtime Data into Lifetime Data
+name=files(1).name;                  %Identify first file to be processed
+BMini=load('-ascii', name);          %Load all data (macrotimes, microtimes) from ASCII file
+microtimes_au=BMini(:,2);               %Isolate unprocessed microtimes in arbitrary ps units
+clear BMini                          %Clear large variable to free program memory
+microtime_with_IRF=(microtimes_au*conv_fact_mic); %Convert microtimes in AU to microtimes in ns (for 256-bin, factor is 0.048857293 ns/ps; for 4096-bin, factor is 0.003053581 ns/ps)
+microtimes_ns=microtime_with_IRF-m1_IRF;
+microtimes_ns(microtimes_ns<0)=[];
+lifetime_ns=mean(microtimes_ns)
+stdev_lifetime=stdev_IRF.*sqrt(2/length(microtimes_au))          %Export a value for lifetime standard deviation based on B&H
+ 
+%% Convert each Lifetime measurement into an instantaneous Free Area
+Ao=0.42e-18;    %Hardcore lipid area in m^2
+Kr=0.1590;      %Radiative decay rate (1/ns)
+lnKnr0=1.466;   %Natural log of non-radiative decay rate at low viscosity
+x=0.33;         %Molecular constant
+free_area=(x.*Ao)./(lnKnr0-log(1./microtimes_ns-Kr));           %Calculate the free area per lipid for each photon bin       
+mean_free_area_m2=abs((x.*Ao)./(lnKnr0-log(1./lifetime_ns-Kr))); %calculate the overall mean free area according to the overall mean lifetime
+ 
+%% Calculate Bending Modulus from Free Area Fluctuations
+d=2.74e-9;      %distance between dye heads in inner and outer membrane leaflets in m
+b=0.47e-9;      %molecular spacing
+T=temp+273.15;  %temperaure in Kelvin
+kB=1.381E-23;   %Boltzmans constant
+L=7.8e-9;       %Characteristic length of largest wave
+APL_A2=(mean_free_area_m2+Ao)*10^20                          %Export area per lipid in square angstroms
+free_area_fluc=((free_area-mean_free_area_m2)./(mean_free_area_m2)).^2; %Calculate an array of free area fluctiations around the mean
+mean_free_area_fluc=mean(free_area_fluc);                               %Calculate the mean free area fluctuations
+ 
+%Assumptions are made with the following equation, namely that b^-2 and L^-2 are sufficiently large to dwarf any additional terms in the parens, 
+%and therefore, additional terms are left out from this approximation
+kappa_J_FA=((d/2)^2)*((kB*T)/(4*pi))*(((2*pi)/b)^2-(2*pi/L).^2)/(mean_free_area_fluc)   %Export the bending modulus in joules and KT
+kappa_KT_FA=((d/2)^2)*((1)/(4*pi))*(((2*pi)/b)^2-(2*pi/L).^2)/(mean_free_area_fluc) 
+ 
+%% Calculate Bending Modulus from Fluorescence Lifetime              
+accurate_lifetime_fluc=((lifetime_ns-microtimes_ns)./(lifetime_ns)).^2; %Calculate an array of lifetime fluctuations around the mean
+mean_accurate_lifetime_fluc=mean(accurate_lifetime_fluc);                       %Calculate the mean lifetime fluctuation
+ 
+F_tau=((1-lifetime_ns*Kr).*(lnKnr0-log((1/lifetime_ns)-Kr))).^2;      %Calculate the f(tau) term to simplify later equations
+ 
+kappa_J_LT=(F_tau).*((d/2).^2).*(kB*T/4/pi).*((2*pi/b).^2-(2*pi/L).^2)./(mean_accurate_lifetime_fluc)   %Export the bending modulus in joules and KT
+kappa_KT_LT=(F_tau).*((d/2).^2).*(1/4/pi).*((2*pi/b).^2-(2*pi/L).^2)./(mean_accurate_lifetime_fluc)
+toc

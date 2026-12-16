@@ -1,0 +1,37 @@
+[f,FittedCurve]=generate_powerspectrum_spherical_harmonics_safran(r,xdata,k,s,eta,lmax);
+ 
+    FittedCurve(find(f==0))=[]; %remove zeros from fit array
+    yd=ydata(1:length(f));      %cut data array to match length of fit array
+    yd(find(f==0))=[];  %remove zeros
+    f(find(f==0))=[];   %remove zeros
+ 
+    ErrorVector = (FittedCurve - yd)./FittedCurve;   %generate an error vector to minimize
+    ErrorVector(isnan(ErrorVector))=[];              %remove non-number elements
+    sse = 1000000000*abs(sum(abs(ErrorVector) .^ 2));%define residual sum of squares
+end
+toc
+end
+
+function [f,S]=generate_powerspectrum_spherical_harmonics_safran(R,f,k,s,eta,l_m)
+%This function will generate the expected PSD of the spherical harmonics as
+%a function of the radius R, at the frequencies f (1d array), with bending
+%modulus k, tension s, viscosity eta, and up to the l_m'th mode.
+ 
+KT=1.38E-23*300; %adjust temperature as needed
+ 
+k=abs(k);   %ensure values for bending modulus are positive
+s=abs(s);   %ensure values for tension are positive
+ 
+l=2:round(l_m); %generate array of modes
+Z=(2*l+1).*(2*l.^2+2*l-1)./(l.*(l+1).*(l+2).*(l-1));    %generate array of Z factors
+ul=R^2*KT./(k.*(l+2).*(l-1).*(l.*(l+1)+s*R^2/k));       %generate array of u factors
+wl=(k*(l.*(l+1)+s*R^2/k))./(eta*R^3.*Z);                %generate array of w factors
+clear w                                         %the above factors reference equations provides in Betz and Sykes
+ 
+for n=1:length(f)   
+    w(n)=f(n)*2*pi;    %convert frequency to rad/s
+        S_l=2.*ul.*wl./((wl.^2+w(n)^2)).*(2*l+1)/(4*pi);    %generate array of PSD values at each mode for a certain frequency
+    S(n)=sum(S_l);  %sum PSD values into one value per frequency
+ 
+end
+f=w/(2*pi); %regenerate frequency in Hz

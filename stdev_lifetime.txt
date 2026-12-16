@@ -1,0 +1,51 @@
+% Convert IRF data file microtimes to "lifetime" values in nanosecond units
+% and determine a first moment ("mean") and standard deviation of the data
+% set.
+ 
+% Written by Nick Frazzette
+ 
+clear
+clc
+ 
+%% Query Bin Count from SPCM
+bin_count=questdlg({'What was the number of bins used to collect data?','(Click the button using the mouse)'},...  %Query the bin count
+                   'Histogram Binning',...                                  %Title dialog box
+                   '256','4096','4096');                                    %Provide options
+    switch bin_count                                                        %Select conversion factor based on binning
+        case '256'
+            conv_fact=0.048857293;
+        case '4096'
+            conv_fact=0.003053581;
+    end
+ 
+%% Search for IRF ASCII files
+filebasename='irf';                         %Label initial letters for base file
+namesearch=strcat(filebasename,'*.asc');    %Search for ASCII files begining with base name
+files=dir(namesearch);                      %Create a directory of files
+numfiles=length(files);                     %List number of files being process
+ 
+%% Process Microtime Data into Lifetime Bins
+name=files(1).name;                                                 %Identify first file to be processed
+BMini=load('-ascii', name);                                         %Load all data (macrotimes, microtimes) from ASCII file
+microtimes=BMini(:,2);                                              %Isolate unprocessed microtimes in arbitrary ps units
+clear BMini
+lifetime_IRF=(microtimes*conv_fact);
+ 
+%% Export the standard deviation of the IRF
+IRF_mode=mode(lifetime_IRF)
+adjusted_IRF=lifetime_IRF-IRF_mode;
+ 
+j=1;    %Define an index for the new lifetime array
+nv=0;   %Define a counter for the number of values removed
+for i=1:length(adjusted_IRF)    %Loop operation for the length of the lifetime array containing negative values
+    if adjusted_IRF(i)<=0       %Direct operation if the current lifetime is negative or zero
+            nv=nv+1;                    %Increase negative values count
+        else                            %Direct operation if the current lifetime is positive
+            IRF_array(j)=adjusted_IRF(i); %Insert current lifetime into a new lifetime array
+            j=j+1;                              %Increase new lifetime array index
+        end     %Close if-directory
+end         %Close for-loop
+sprintf('%d negative values were removed.',nv)  %Export the number of negative values removed from the lifetime array
+clear i j nv    %Clear index and count variables
+IRF_m1=mean(IRF_array)
+IRF_std=stdev(IRF_array)
