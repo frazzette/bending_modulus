@@ -1,1 +1,2 @@
 # bending_modulus
+These MATLAB scripts are used to derive phospholipid membrane bending modulus from data derived from time correlated single photon counting (TCSPC) and low power optical trapping (LPOT). TCSPC relies on membrane-embedded fluorophores, while LPOT directly measures mechanics of the membrane. These scripts were written in support of a Masters' thesis in biomedical engineering by Frazzette during 2014-2016 (URL: https://etda.libraries.psu.edu/catalog/29068). This code was written withou AI assistance.
