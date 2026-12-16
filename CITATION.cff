@@ -5,7 +5,7 @@ type: software
 authors:
   - family-names: Frazzette
     given-names: Nicholas
-    orcid: "https://orcid.org/YOUR-ORCID-ID"
+    orcid: "https://orcid.org/0000-0002-3875-3492"
     affiliation: "Pennsylvania State University"
 version: "1.0.0"
 date-released: "2026-12-09"
